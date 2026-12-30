@@ -37,20 +37,19 @@ export interface ImpactHoldState {
  * fills roughly `targetPx` on screen, keeping sprites crisp and readable without awkward tiny dots!
  */
 export function visualSpriteScaleMeters(lengthM: number, zoom: number): number {
-  // Real length at extreme zoom, smoothly boosted when zoomed out so S-400, F-16, 48N6, etc.
-  // are unmistakably visible and dramatic across combat zoom levels!
   const realPx = lengthM * zoom;
-  if (realPx >= 180) return lengthM;
-  if (zoom < 0.004) return lengthM; // full overview uses crisp tactical icons
-  // Boost gently so even at zoom=0.05..0.5 px/m you see crisp recognizable silhouettes
-  const boostFactor = Math.max(1, Math.min(7.5, 42 / Math.max(5.5, realPx)));
-  return Math.min(lengthM * boostFactor, lengthM * 7.5);
+  if (realPx >= 150) return lengthM;
+  if (zoom < 0.004) return lengthM; // full overview keeps tactical icons
+  // Smooth readability boost so F-16, Mi-25, S-400, 48N6, Akash look crisp at calm zoom (0.15-0.45 px/m)!
+  const boostFactor = Math.max(1, Math.min(18, 92 / Math.max(4, realPx)));
+  return Math.min(lengthM * boostFactor, lengthM * 18);
 }
 
-export function idealZoomForLength(lengthM: number, targetPx: number = CAMERA_CFG.INSPECT_SPRITE_PX): number {
-  // Solve for zoom where boosted sprite appears around targetPx
-  const base = targetPx / Math.max(5, lengthM * 5.2);
-  return Math.max(0.05, Math.min(CAMERA_CFG.MAX_ZOOM * 0.75, base));
+export function idealZoomForLength(lengthM: number, _targetPx: number = CAMERA_CFG.INSPECT_SPRITE_PX): number {
+  // Calm, WebGL-stable tracking zoom — sprites stay large via visualSpriteScaleMeters!
+  if (lengthM >= 14) return 0.22;
+  if (lengthM >= 8) return 0.28;
+  return 0.34;
 }
 
 export class Camera {
@@ -82,7 +81,12 @@ export class Camera {
     this.viewportW = Math.max(100, w);
     this.viewportH = Math.max(100, h);
     this.zoom = Math.max(this.getMinZoom(), Math.min(CAMERA_CFG.MAX_ZOOM, this.zoom));
-    this.clampBounds();
+    // Only clamp bounds firmly in FREE mode so tracking/cinematic camera never fights the boundary!
+    if (this.mode === 'FREE') {
+      this.clampBounds();
+    } else {
+      this.y = Math.max(0, Math.min(WORLD.HEIGHT_M + 10_000, this.y));
+    }
   }
 
   public getMinZoom(): number {
@@ -125,7 +129,12 @@ export class Camera {
     this.zoom = Math.max(this.getMinZoom(), Math.min(fitW, fitH));
     this.x = WORLD.WIDTH_M * 0.5;
     this.y = WORLD.HEIGHT_M * 0.42;
-    this.clampBounds();
+    // Only clamp bounds firmly in FREE mode so tracking/cinematic camera never fights the boundary!
+    if (this.mode === 'FREE') {
+      this.clampBounds();
+    } else {
+      this.y = Math.max(0, Math.min(WORLD.HEIGHT_M + 10_000, this.y));
+    }
   }
 
   public focusBase(): void {
@@ -136,7 +145,12 @@ export class Camera {
     this.zoom = Math.max(this.getMinZoom(), Math.min(0.025, this.viewportW / 120_000));
     this.x = 128_000;
     this.y = Math.min(26_000, this.viewportH / (2.5 * this.zoom));
-    this.clampBounds();
+    // Only clamp bounds firmly in FREE mode so tracking/cinematic camera never fights the boundary!
+    if (this.mode === 'FREE') {
+      this.clampBounds();
+    } else {
+      this.y = Math.max(0, Math.min(WORLD.HEIGHT_M + 10_000, this.y));
+    }
   }
 
   public focusWorldPoint(wx: number, wy: number, targetZoom?: number): void {
@@ -148,7 +162,12 @@ export class Camera {
     }
     this.x = wx;
     this.y = wy;
-    this.clampBounds();
+    // Only clamp bounds firmly in FREE mode so tracking/cinematic camera never fights the boundary!
+    if (this.mode === 'FREE') {
+      this.clampBounds();
+    } else {
+      this.y = Math.max(0, Math.min(WORLD.HEIGHT_M + 10_000, this.y));
+    }
   }
 
   /**
@@ -210,7 +229,7 @@ export class Camera {
    * Holds camera smoothly on an explosion / tumbling breakup scene so hits never abruptly snap away.
    */
   public holdImpact(x: number, y: number, vx: number, vy: number, label = 'IMPACT'): void {
-    const keepZoom = Math.max(0.08, Math.min(1.6, this.zoom));
+    const keepZoom = Math.max(0.08, Math.min(0.45, this.zoom));
     this.director = null;
     this.followEntityId = null;
     this.followEntityKind = null;
@@ -253,7 +272,12 @@ export class Camera {
     const safeDt = Math.max(0.008, dtS);
     this.vxPan = dwx / safeDt;
     this.vyPan = dwy / safeDt;
-    this.clampBounds();
+    // Only clamp bounds firmly in FREE mode so tracking/cinematic camera never fights the boundary!
+    if (this.mode === 'FREE') {
+      this.clampBounds();
+    } else {
+      this.y = Math.max(0, Math.min(WORLD.HEIGHT_M + 10_000, this.y));
+    }
   }
 
   /** Pointer-anchored zoom (wheel or pinch). Allows manual zoom while staying in FOLLOW mode! */
@@ -268,7 +292,12 @@ export class Camera {
       this.x += before.wx - after.wx;
       this.y += before.wy - after.wy;
     }
-    this.clampBounds();
+    // Only clamp bounds firmly in FREE mode so tracking/cinematic camera never fights the boundary!
+    if (this.mode === 'FREE') {
+      this.clampBounds();
+    } else {
+      this.y = Math.max(0, Math.min(WORLD.HEIGHT_M + 10_000, this.y));
+    }
   }
 
   public stepZoomCenter(factor: number): void {
@@ -327,25 +356,25 @@ export class Camera {
 
       if (dir.elapsedS < CAMERA_CFG.LAUNCH_SHOWCASE_S) {
         dir.phase = 'launcher';
-        // Close-up framing of the S-400 / Akash launcher + rising missile!
+        // Calm close-up framing of the firing S-400 / Akash launcher + rising missile
         const midX = (dir.launcherX + followTarget.x) * 0.5;
-        const midY = Math.max(dir.launcherY + 120, (dir.launcherY + followTarget.y) * 0.5);
-        this.springToward(midX, midY, 0.72, dt, 0.24);
+        const midY = Math.max(dir.launcherY + 180, (dir.launcherY + followTarget.y) * 0.5);
+        this.springToward(midX, midY, 0.24, dt, 0.3);
       } else if (distToTarget < 16_000 && hasSecondary) {
         dir.phase = 'cinematic';
         const sx = followTarget.secondaryX!;
         const sy = followTarget.secondaryY!;
         const destX = (followTarget.x + sx) * 0.5;
         const destY = (followTarget.y + sy) * 0.5;
-        const spanX = Math.max(1_100, Math.abs(followTarget.x - sx) * CAMERA_CFG.CINEMATIC_PADDING);
-        const spanY = Math.max(700, Math.abs(followTarget.y - sy) * CAMERA_CFG.CINEMATIC_PADDING);
-        const destZoom = Math.min(1.6, Math.max(0.05, Math.min(this.viewportW / spanX, this.viewportH / spanY)));
-        this.springToward(destX, destY, destZoom, dt, 0.22);
+        const spanX = Math.max(2_200, Math.abs(followTarget.x - sx) * CAMERA_CFG.CINEMATIC_PADDING);
+        const spanY = Math.max(1_200, Math.abs(followTarget.y - sy) * CAMERA_CFG.CINEMATIC_PADDING);
+        const destZoom = Math.min(0.42, Math.max(0.05, Math.min(this.viewportW / spanX, this.viewportH / spanY)));
+        this.springToward(destX, destY, destZoom, dt, 0.28);
       } else {
         dir.phase = 'ride';
-        const destX = followTarget.x + followTarget.vx * 0.22;
-        const destY = followTarget.y + followTarget.vy * 0.22;
-        this.springToward(destX, destY, followTarget.desiredZoom ?? 0.95, dt, 0.16);
+        const destX = followTarget.x + followTarget.vx * 0.14;
+        const destY = followTarget.y + followTarget.vy * 0.14;
+        this.springToward(destX, destY, followTarget.desiredZoom ?? 0.28, dt, 0.24);
       }
     } else if ((this.mode === 'FOLLOW' || this.mode === 'CINEMATIC') && followTarget) {
       let destX = followTarget.x + followTarget.vx * CAMERA_CFG.FOLLOW_LOOKAHEAD_S;
@@ -359,7 +388,7 @@ export class Camera {
         destY = (followTarget.y + sy) * 0.5;
         const spanX = Math.max(1_200, Math.abs(followTarget.x - sx) * CAMERA_CFG.CINEMATIC_PADDING);
         const spanY = Math.max(800, Math.abs(followTarget.y - sy) * CAMERA_CFG.CINEMATIC_PADDING);
-        destZoom = Math.min(1.8, Math.max(this.getMinZoom(), Math.min(this.viewportW / spanX, this.viewportH / spanY)));
+        destZoom = Math.min(0.45, Math.max(this.getMinZoom(), Math.min(this.viewportW / spanX, this.viewportH / spanY)));
       }
 
       this.springToward(destX, destY, destZoom, dt);
@@ -386,7 +415,12 @@ export class Camera {
       this.shakeOffsetY = 0;
     }
 
-    this.clampBounds();
+    // Only clamp bounds firmly in FREE mode so tracking/cinematic camera never fights the boundary!
+    if (this.mode === 'FREE') {
+      this.clampBounds();
+    } else {
+      this.y = Math.max(0, Math.min(WORLD.HEIGHT_M + 10_000, this.y));
+    }
   }
 
   public clampBounds(): void {
