@@ -5,7 +5,7 @@ import { THREATS } from '../data/threats';
 import type { InterceptorEntity, PredictionResult, SiteState, ThreatEntity } from '../sim/types';
 import type { SimWorld } from '../sim/world';
 import { SkyBackground } from './background';
-import { Camera, type CameraTarget } from './camera';
+import { Camera, idealZoomForLength, visualSpriteScaleMeters, type CameraTarget } from './camera';
 import { ParticleSystem } from './particles';
 import { generateBreakupPieces, SpriteLibrary } from './sprites';
 import { TerrainRenderer } from './terrain';
@@ -182,6 +182,28 @@ export class GameRenderer {
         this.particles.emitExplosion(ev.x, ev.y, ev.radiusM, ev.altM);
         this.camera.addShake(ev.hitKind === 'kill' ? CAMERA_CFG.SHAKE_DETONATE : CAMERA_CFG.SHAKE_LAUNCH);
 
+        // Hold camera smoothly on explosion & breakup if we were following this interceptor or target!
+        const isFollowedInterceptor = this.camera.followEntityId === ev.entityId;
+        const isFollowedTarget = Boolean(ev.targetId && this.camera.followEntityId === ev.targetId);
+        const isDirectorTarget = Boolean(
+          this.camera.director &&
+            (this.camera.director.interceptorId === ev.entityId || this.camera.director.targetId === ev.targetId)
+        );
+        if (isFollowedInterceptor || isFollowedTarget || isDirectorTarget) {
+          const label =
+            ev.hitKind === 'kill' ? 'DIRECT HIT — SPLASH' :
+            ev.hitKind === 'damage' ? 'TARGET DAMAGED' :
+            ev.hitKind === 'selfDestruct' ? 'SELF DESTRUCT' :
+            'IMPACT';
+          this.camera.holdImpact(
+            ev.x,
+            ev.y,
+            ev.targetVx ?? 0,
+            ev.targetVy ?? 0,
+            label
+          );
+        }
+
         // Spawn realistic jagged broken sprite pieces on hit!
         if ((ev.hitKind === 'kill' || ev.hitKind === 'damage') && ev.targetCategory) {
           const asset = this.sprites.get(ev.targetCategory, ev.targetSpriteKey);
@@ -189,17 +211,19 @@ export class GameRenderer {
             const pieces = generateBreakupPieces(asset, Math.round(ev.x + ev.y));
             const inSpace = ev.altM >= WORLD.SPACE_ALT_M;
             const takeCount = ev.hitKind === 'kill' ? pieces.length : Math.min(2, pieces.length);
+            const visualLen = visualSpriteScaleMeters(ev.targetLengthM ?? asset.lengthM, this.camera.zoom);
+            const visualScaleToM = visualLen / asset.visibleSpanX;
             for (let i = 0; i < takeCount; i++) {
               const p = pieces[i];
               const burst = inSpace ? 320 : 120;
               this.particles.addSpriteDebris(
                 p.texture,
-                ev.x + p.localOffsetX * asset.scaleToMeters,
-                ev.y - p.localOffsetY * asset.scaleToMeters,
+                ev.x + p.localOffsetX * visualScaleToM,
+                ev.y - p.localOffsetY * visualScaleToM,
                 (ev.targetVx ?? 0) + p.seedDirX * (burst + Math.random() * 140),
                 (ev.targetVy ?? 0) - p.seedDirY * (burst + Math.random() * 140) + (inSpace ? 0 : 40),
                 ev.targetHeading ?? 0,
-                asset.scaleToMeters,
+                visualScaleToM,
                 ev.targetRoll ?? 1,
                 inSpace
               );
@@ -213,30 +237,40 @@ export class GameRenderer {
   }
 
   public getFollowTarget(world: SimWorld): CameraTarget | null {
+    if (this.camera.mode === 'IMPACT_HOLD') return null;
     if (this.camera.mode === 'FREE' || !this.camera.followEntityId) return null;
 
     if (this.camera.followEntityKind === 'interceptor') {
       const m = world.interceptors.find((i) => i.id === this.camera.followEntityId && i.alive);
       if (!m) {
-        this.camera.cancelFollow();
+        // Keep holding gracefully instead of snapping away immediately
+        this.camera.holdImpact(this.camera.x, this.camera.y, 0, -10, 'TRACK LOST');
         return null;
       }
+      const spec = INTERCEPTORS[m.specId];
       const thr = world.threats.find((t) => t.id === m.targetId && t.alive);
       return {
         x: m.x,
         y: m.y,
         vx: m.vx,
         vy: m.vy,
+        desiredZoom: idealZoomForLength(spec.lengthM, 95),
         secondaryX: thr?.x,
         secondaryY: thr?.y,
       };
     } else {
       const t = world.threats.find((x) => x.id === this.camera.followEntityId && x.alive);
       if (!t) {
-        this.camera.cancelFollow();
+        this.camera.holdImpact(this.camera.x, this.camera.y, 0, -15, 'TARGET LOST');
         return null;
       }
-      return { x: t.x, y: t.y, vx: t.vx, vy: t.vy };
+      return {
+        x: t.x,
+        y: t.y,
+        vx: t.vx,
+        vy: t.vy,
+        desiredZoom: idealZoomForLength(t.lengthM, 145),
+      };
     }
   }
 
@@ -380,10 +414,11 @@ export class GameRenderer {
 
       if (sp) {
         const asset = this.sprites.get('launchers', site.spriteKey);
-        if (asset && onScreen && zoom > 0.014) {
-          const pxW = Math.max(24, asset.lengthM * zoom);
+        if (asset && onScreen && zoom > 0.008) {
+          const visualLen = visualSpriteScaleMeters(asset.lengthM * 1.4, zoom);
+          const pxW = Math.max(38, visualLen * zoom);
           sp.visible = true;
-          sp.position.set(s.sx, s.sy + 3);
+          sp.position.set(s.sx, s.sy + 4);
           sp.scale.set(pxW / asset.visibleSpanX);
           sp.alpha = site.destroyed ? 0.35 : 1;
         } else {
@@ -474,7 +509,8 @@ export class GameRenderer {
 
     const spec = THREATS[t.type];
     const color = t.track.state === 'PLOT' ? 0xfbbf24 : parseInt(spec.color.slice(1), 16);
-    const spritePxW = t.lengthM * this.camera.zoom;
+    const visualLenM = visualSpriteScaleMeters(t.lengthM, this.camera.zoom);
+    const spritePxW = visualLenM * this.camera.zoom;
     const asset = this.sprites.get(spec.category, t.spriteKey);
 
     // Selection reticle
@@ -586,7 +622,8 @@ export class GameRenderer {
 
     const spec = INTERCEPTORS[m.specId];
     const color = parseInt(spec.color.slice(1), 16);
-    const spritePxW = spec.lengthM * this.camera.zoom;
+    const visualLenM = visualSpriteScaleMeters(spec.lengthM, this.camera.zoom);
+    const spritePxW = visualLenM * this.camera.zoom;
     const asset = this.sprites.get('interceptors', spec.spriteKey);
 
     if (selected) {

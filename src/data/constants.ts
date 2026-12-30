@@ -25,20 +25,23 @@ export const ATMOSPHERE_LAYERS = [
 ] as const;
 
 export const CAMERA_CFG = {
-  MIN_ZOOM: 0.0018, // adjusted dynamically to fit theatre width on any screen
-  MAX_ZOOM: 2.2,
+  MIN_ZOOM: 0.0014, // full theatre overview
+  MAX_ZOOM: 4.5, // crisp close-up inspection zoom
   DEFAULT_OVERVIEW_MARGIN: 0.04,
   INERTIA_DAMPING: 6.5,
-  FOLLOW_SMOOTH_TIME: 0.22,
-  FOLLOW_LOOKAHEAD_S: 0.55,
-  FOLLOW_MIN_ZOOM: 0.012,
-  FOLLOW_DEFAULT_ZOOM: 0.06,
-  CINEMATIC_PADDING: 1.45,
-  MIN_ICON_SIZE_PX: 28,
-  SPRITE_SWAP_PX: 22,
-  SHAKE_LAUNCH: 0.45,
-  SHAKE_DETONATE: 1.0,
-  SHAKE_DECAY: 4.5,
+  FOLLOW_SMOOTH_TIME: 0.18,
+  FOLLOW_LOOKAHEAD_S: 0.35,
+  FOLLOW_MIN_ZOOM: 0.045,
+  FOLLOW_DEFAULT_ZOOM: 0.45,
+  INSPECT_SPRITE_PX: 135, // target on-screen hero length when pressing INSPECT / FOLLOW
+  LAUNCH_SHOWCASE_S: 2.1, // watch the launcher fire up close before riding the missile!
+  POST_HIT_HOLD_S: 4.0, // keep tracking explosion & tumbling broken debris after impact!
+  CINEMATIC_PADDING: 1.5,
+  MIN_ICON_SIZE_PX: 26,
+  SPRITE_SWAP_PX: 14,
+  SHAKE_LAUNCH: 0.55,
+  SHAKE_DETONATE: 1.15,
+  SHAKE_DECAY: 4.2,
 } as const;
 
 export const TIME_SPEEDS = [0, 0.25, 1, 3, 8] as const;

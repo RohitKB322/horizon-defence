@@ -16,7 +16,6 @@ import { loadSettings, saveSettings } from './ui/storage';
 
 const appRoot = document.getElementById('app')!;
 
-// Built-in asset & breakup inspector page (?gallery)
 if (new URLSearchParams(window.location.search).has('gallery')) {
   renderGalleryPage(appRoot);
 } else {
@@ -35,103 +34,103 @@ async function bootGame(): Promise<void> {
   loop.speedMultiplier = DEFAULT_TIME_SPEED;
   loop.paused = false;
 
-  // Build shell DOM
   appRoot.innerHTML = `
     <div id="canvas-host"></div>
 
     <div class="hud-layer" id="hud">
-      <!-- Top Bar -->
+      <!-- Slim Top Bar -->
       <div class="top-bar">
-        <div class="brand-pill glass">
+        <div class="top-pill glass">
           <div class="brand-dot"></div>
-          <div>
-            <div class="brand-title">Over the Horizon Defence</div>
-            <div class="brand-sub" id="lvl-sub">Sector Ready</div>
+          <span class="brand-title">OTH Defence</span>
+          <span class="brand-sep hide-phone">|</span>
+          <div class="stat-inline">
+            <span><b id="hud-score">0</b> PTS</span>
+            <span class="hide-phone"><b id="hud-kills">0</b> KILLS</span>
+            <span id="hud-time">00:00</span>
           </div>
         </div>
 
-        <div class="top-group glass">
-          <div class="stat-chip"><span>Score</span><b id="hud-score">0</b></div>
-          <div class="stat-chip hide-compact"><span>Kills</span><b id="hud-kills">0</b></div>
-          <div class="stat-chip hide-compact"><span>Time</span><b id="hud-time">00:00</b></div>
-
-          <div class="speed-group" id="speed-group">
+        <div class="top-pill glass" style="gap:4px">
+          <div class="speed-strip" id="speed-group">
             ${TIME_SPEEDS.map(
               (sp) =>
-                `<button class="speed-btn ${sp === DEFAULT_TIME_SPEED ? 'active' : ''}" data-speed="${sp}">${sp === 0 ? '⏸' : sp + 'x'}</button>`
+                `<button class="speed-btn ${sp === 0.25 ? 'hide-phone' : ''} ${sp === DEFAULT_TIME_SPEED ? 'active' : ''}" data-speed="${sp}">${sp === 0 ? '⏸' : sp + '×'}</button>`
             ).join('')}
           </div>
-
-          <button class="btn-pill ${settings.showRadarOverlay ? 'active' : ''}" id="btn-radar-cov" title="Toggle radar coverage overlay">COV</button>
-          <button class="btn-pill ${settings.nightMode ? 'active' : ''}" id="btn-night" title="Toggle night mode">☽</button>
-          <button class="btn-pill ${settings.audioEnabled ? 'active' : ''}" id="btn-audio" title="Toggle audio">🔊</button>
-          <button class="btn-pill" id="btn-settings" title="Settings">⚙</button>
-          <button class="btn-pill" id="btn-menu" title="Missions / Menu">☰</button>
+          <button class="btn-pill ${settings.showRadarOverlay ? 'active' : ''}" id="btn-radar-cov" title="Radar Coverage">COV</button>
+          <button class="btn-pill icon-btn ${settings.nightMode ? 'active' : ''}" id="btn-night" title="Night Mode">☽</button>
+          <button class="btn-pill icon-btn ${settings.audioEnabled ? 'active' : ''}" id="btn-audio" title="Audio">🔊</button>
+          <button class="btn-pill icon-btn" id="btn-settings" title="Settings">⚙</button>
+          <button class="btn-pill icon-btn" id="btn-menu" title="Missions">☰</button>
         </div>
       </div>
 
-      <!-- Left Drawer toggle (when collapsed) -->
-      <button class="btn-pill glass drawer-toggle-tab" id="btn-open-drawer">RADAR &amp; TRACKS</button>
+      <!-- Whisper-thin Altitude Rail -->
+      <div class="alt-rail" id="alt-rail">
+        <div class="alt-tick" style="top:0%">150k</div>
+        <div class="alt-tick" style="top:${((1 - 85 / 150) * 100).toFixed(1)}%">85k</div>
+        <div class="alt-tick" style="top:${((1 - 50 / 150) * 100).toFixed(1)}%">50k</div>
+        <div class="alt-tick" style="top:${((1 - 12 / 150) * 100).toFixed(1)}%">12k</div>
+        <div class="alt-tick" style="top:100%">0</div>
+        <div id="ruler-markers"></div>
+      </div>
+
+      <!-- Live Camera Director Status Pill -->
+      <div class="cam-status-pill glass" id="cam-status-pill" style="display:none">
+        <span class="cam-status-dot"></span>
+        <span id="cam-status-text">FOLLOWING</span>
+        <button class="btn-pill" id="btn-exit-cam" style="min-height:22px;padding:1px 8px;font-size:9.5px">EXIT</button>
+      </div>
+
+      <!-- Collapsible Tracks Trigger -->
+      <button class="btn-pill glass tracks-trigger" id="btn-open-drawer">
+        TRACKS <span class="count-badge zero" id="trigger-count">0</span>
+      </button>
 
       <!-- Left Collapsible C2 Drawer -->
-      <aside class="left-drawer glass" id="left-drawer">
+      <aside class="left-drawer glass collapsed" id="left-drawer">
         <div class="scope-wrap">
-          <canvas class="scope-canvas" id="radar-scope" width="192" height="192"></canvas>
+          <canvas class="scope-canvas" id="radar-scope" width="160" height="160"></canvas>
           <div class="scope-meta">
-            <h4>Air Picture</h4>
+            <div style="font-size:10px;font-weight:800;letter-spacing:0.08em;color:var(--muted)">RADAR</div>
             <div style="font-size:11px;font-variant-numeric:tabular-nums"><b id="track-count">0</b> active</div>
-            <button class="btn-pill ${true ? 'active' : ''}" id="btn-radar-master" style="padding:4px 7px;font-size:10px;min-height:26px">RADAR ON</button>
-            <button class="btn-pill" id="btn-close-drawer" style="padding:4px 7px;font-size:10px;min-height:26px">HIDE ◀</button>
+            <button class="btn-pill active" id="btn-radar-master" style="min-height:24px;padding:2px 7px;font-size:9.5px">ON</button>
+            <button class="btn-pill" id="btn-close-drawer" style="min-height:24px;padding:2px 7px;font-size:9.5px">HIDE ◀</button>
           </div>
         </div>
         <div class="track-list" id="track-list"></div>
       </aside>
 
-      <!-- Right Altitude Ruler -->
-      <div class="alt-ruler glass" id="alt-ruler">
-        <div class="ruler-grad"></div>
-        <div class="ruler-label" style="top:1%">SPACE</div>
-        <div class="ruler-tick" style="top:${((1 - 85 / 150) * 100).toFixed(1)}%">85k</div>
-        <div class="ruler-label" style="top:${((1 - 82 / 150) * 100).toFixed(1)}%">MESO</div>
-        <div class="ruler-tick" style="top:${((1 - 50 / 150) * 100).toFixed(1)}%">50k</div>
-        <div class="ruler-label" style="top:${((1 - 46 / 150) * 100).toFixed(1)}%">STRAT</div>
-        <div class="ruler-tick" style="top:${((1 - 12 / 150) * 100).toFixed(1)}%">12k</div>
-        <div class="ruler-label" style="top:93%">TROP</div>
-        <div id="ruler-markers"></div>
+      <!-- Unified Bottom Dock -->
+      <div class="bottom-dock">
+        <div class="minimap-card glass">
+          <div class="minimap-label">600 KM × 150 KM</div>
+          <canvas class="minimap-canvas interactive" id="minimap" width="392" height="108"></canvas>
+        </div>
+
+        <div class="cam-dock glass" id="cam-bar">
+          <button class="btn-pill icon-btn" data-cam="zoom-out" title="Zoom out">−</button>
+          <button class="btn-pill icon-btn" data-cam="zoom-in" title="Zoom in">+</button>
+          <button class="btn-pill" data-cam="overview">MAP</button>
+          <button class="btn-pill" data-cam="base">BASE</button>
+          <button class="btn-pill" data-cam="next-msl">NEXT MSL</button>
+          <button class="btn-pill" data-cam="inspect" id="btn-cam-inspect">FOLLOW</button>
+        </div>
       </div>
 
-      <!-- Bottom-left Minimap -->
-      <div class="minimap-card glass">
-        <div class="minimap-label">600 KM × 150 KM</div>
-        <canvas class="minimap-canvas" id="minimap" width="428" height="132"></canvas>
-      </div>
-
-      <!-- Camera quick pills -->
-      <div class="cam-bar glass" id="cam-bar">
-        <button class="btn-pill" data-cam="overview">OVERVIEW</button>
-        <button class="btn-pill" data-cam="base">BASE</button>
-        <button class="btn-pill" data-cam="next-msl">NEXT MSL</button>
-        <button class="btn-pill" data-cam="follow">FOLLOW</button>
-        <button class="btn-pill" data-cam="cinematic">CINEMATIC</button>
-      </div>
-
-      <!-- Contextual Launch Panel (selected threat) -->
+      <!-- Contextual Launch Panel -->
       <div class="launch-panel glass" id="launch-panel" style="display:none"></div>
 
-      <!-- Live Missile Action Bar (selected interceptor) -->
+      <!-- Live Missile Action Bar -->
       <div class="missile-bar glass" id="missile-bar" style="display:none"></div>
 
       <!-- Toast -->
       <div class="toast" id="toast" style="opacity:0"></div>
     </div>
 
-    <!-- Menu / Mission select modal -->
     <div class="modal-backdrop" id="menu-modal"></div>
-
-    <!-- Settings modal -->
     <div class="modal-backdrop" id="settings-modal" style="display:none"></div>
-
-    <!-- Debrief modal -->
     <div class="modal-backdrop" id="debrief-modal" style="display:none"></div>
   `;
 
@@ -146,7 +145,9 @@ async function bootGame(): Promise<void> {
   });
   const radarScope = new RadarScopeWidget(document.getElementById('radar-scope') as HTMLCanvasElement);
 
-  // Selection & UI state
+  const isCompactViewport = () => window.innerWidth <= 920 || window.innerHeight <= 480;
+
+  // State
   let inMenu = true;
   let selectedThreatId: string | null = null;
   let selectedInterceptorId: string | null = null;
@@ -155,11 +156,15 @@ async function bootGame(): Promise<void> {
   let cachedPredictions: PredictionResult[] = [];
   let lastPredUpdate = 0;
   let toastTimer = 0;
-  let drawerOpen = window.innerWidth > 760;
+  let drawerOpen = !isCompactViewport();
+  let autoDirectorOnLaunch = true;
 
   const leftDrawer = document.getElementById('left-drawer')!;
+  const openDrawerBtn = document.getElementById('btn-open-drawer')!;
   const launchPanel = document.getElementById('launch-panel')!;
   const missileBar = document.getElementById('missile-bar')!;
+  const camStatusPill = document.getElementById('cam-status-pill')!;
+  const camStatusText = document.getElementById('cam-status-text')!;
   const menuModal = document.getElementById('menu-modal')!;
   const settingsModal = document.getElementById('settings-modal')!;
   const debriefModal = document.getElementById('debrief-modal')!;
@@ -167,19 +172,21 @@ async function bootGame(): Promise<void> {
 
   function syncDrawer(): void {
     leftDrawer.classList.toggle('collapsed', !drawerOpen);
+    openDrawerBtn.style.display = drawerOpen ? 'none' : 'inline-flex';
   }
   syncDrawer();
 
   function showToast(msg: string): void {
     toastEl.textContent = msg;
     toastEl.style.opacity = '1';
-    toastTimer = 2.4;
+    toastTimer = 2.2;
   }
 
   function startLevel(levelId: number, seed?: number): void {
     audio.unlock();
     currentLevelId = levelId;
-    currentSeed = seed !== undefined ? seed >>> 0 : (SIM_CFG.DEFAULT_SEED + levelId * 97 + Math.floor(Math.random() * 1000)) >>> 0;
+    currentSeed =
+      seed !== undefined ? seed >>> 0 : (SIM_CFG.DEFAULT_SEED + levelId * 97 + Math.floor(Math.random() * 1000)) >>> 0;
     world = new SimWorld(currentLevelId, currentSeed);
     loop = new SimLoop(world);
     loop.paused = false;
@@ -188,6 +195,8 @@ async function bootGame(): Promise<void> {
     selectedInterceptorId = null;
     cachedPredictions = [];
     inMenu = false;
+    drawerOpen = !isCompactViewport();
+    syncDrawer();
 
     if (world.level.nightModeDefault) {
       settings.nightMode = true;
@@ -197,11 +206,10 @@ async function bootGame(): Promise<void> {
 
     renderer.bindWorld(world);
     renderer.camera.setOverview();
-    document.getElementById('lvl-sub')!.textContent = `L${world.level.id}: ${world.level.name}`;
     menuModal.style.display = 'none';
     debriefModal.style.display = 'none';
     syncSpeedButtons();
-    showToast(`${world.level.name} — Watch radar for incoming tracks`);
+    showToast(`${world.level.name} — Tap tracks to inspect & engage`);
   }
 
   function syncSpeedButtons(): void {
@@ -212,17 +220,24 @@ async function bootGame(): Promise<void> {
     });
   }
 
-  function selectThreat(id: string | null): void {
+  function selectThreat(id: string | null, autoInspect = false): void {
     selectedThreatId = id;
     if (id) {
       selectedInterceptorId = null;
+      missileBar.style.display = 'none';
       refreshPredictions(true);
-      // Auto-pick best available GOOD SHOT interceptor for instant 1-tap launch!
       const best =
         cachedPredictions.find((p) => p.status === 'GOOD SHOT' && p.canLaunch) ??
         cachedPredictions.find((p) => p.status === 'MARGINAL' && p.canLaunch);
       if (best) chosenSpecId = best.interceptorId;
       renderLaunchPanel();
+
+      if (autoInspect) {
+        const thr = world.threats.find((t) => t.id === id && t.alive);
+        if (thr) {
+          renderer.camera.follow(thr.id, 'threat', false, thr.lengthM);
+        }
+      }
     } else {
       cachedPredictions = [];
       launchPanel.style.display = 'none';
@@ -239,13 +254,38 @@ async function bootGame(): Promise<void> {
     renderMissileBar();
   }
 
+  function inspectSelected(): void {
+    if (selectedThreatId) {
+      const thr = world.threats.find((t) => t.id === selectedThreatId && t.alive);
+      if (thr) {
+        renderer.camera.follow(thr.id, 'threat', false, thr.lengthM);
+        if (isCompactViewport()) {
+          drawerOpen = false;
+          syncDrawer();
+        }
+      }
+    } else if (selectedInterceptorId) {
+      const m = world.interceptors.find((i) => i.id === selectedInterceptorId && i.alive);
+      if (m) {
+        renderer.camera.follow(m.id, 'interceptor', false, INTERCEPTORS[m.specId].lengthM);
+      }
+    } else {
+      const firstThr = world.threats.find((t) => t.alive && t.track.state !== 'UNDETECTED');
+      if (firstThr) {
+        selectThreat(firstThr.id, true);
+      } else {
+        showToast('No active tracks yet');
+      }
+    }
+  }
+
   function refreshPredictions(force = false): void {
     if (!selectedThreatId) {
       cachedPredictions = [];
       return;
     }
     const now = performance.now();
-    if (!force && now - lastPredUpdate < 180) return;
+    if (!force && now - lastPredUpdate < 200) return;
     lastPredUpdate = now;
     const thr = world.threats.find((t) => t.id === selectedThreatId && t.alive);
     if (!thr || thr.track.state === 'UNDETECTED') {
@@ -262,20 +302,21 @@ async function bootGame(): Promise<void> {
       showToast('Orders disabled while paused');
       return;
     }
+    const bat = world.getBatteryForInterceptor(chosenSpecId);
     const ok = world.launchInterceptor(chosenSpecId, selectedThreatId, salvoCount);
     if (ok) {
-      showToast(`${INTERCEPTORS[chosenSpecId].name}${salvoCount === 2 ? ' ×2' : ''} AWAY`);
-      // Grab the newly launched interceptor for quick Follow button
+      const targetId = selectedThreatId;
       const newest = world.interceptors[world.interceptors.length - 1];
-      if (newest) {
-        renderer.camera.focusWorldPoint(
-          (world.getBatteryForInterceptor(chosenSpecId)?.x ?? 148_000) + 45_000,
-          Math.max(12_000, newest.y + 8_000),
-          Math.max(renderer.camera.zoom, 0.008)
-        );
+      showToast(`${INTERCEPTORS[chosenSpecId].name}${salvoCount === 2 ? ' ×2' : ''} LAUNCHED`);
+
+      if (newest && autoDirectorOnLaunch && bat) {
+        // Watch launcher fire up close, then ride the interceptor to intercept & hold on breakup!
+        selectInterceptor(newest.id);
+        renderer.camera.startLaunchDirector(newest.id, targetId, bat.x, bat.y);
+      } else {
+        refreshPredictions(true);
+        renderLaunchPanel();
       }
-      refreshPredictions(true);
-      renderLaunchPanel();
     } else {
       showToast('Cannot launch: check stock, reload, or channel');
     }
@@ -294,46 +335,54 @@ async function bootGame(): Promise<void> {
     const spec = THREATS[t.type];
     const tr = t.track;
     const altKm = (tr.y / 1000).toFixed(1);
-    const mach = speedToMach(Math.hypot(tr.vx, tr.vy), tr.y).toFixed(2);
+    const mach = speedToMach(Math.hypot(tr.vx, tr.vy), tr.y).toFixed(1);
     const tti = tr.timeToImpactS > 0 && tr.timeToImpactS < 999 ? `${Math.round(tr.timeToImpactS)}s` : '--';
-    const label = tr.typeKnown ? spec.label : 'Unknown Track';
+    const label = tr.typeKnown ? spec.label : 'Unknown';
     const activePred = cachedPredictions.find((p) => p.interceptorId === chosenSpecId) ?? null;
 
     launchPanel.style.display = 'flex';
     launchPanel.innerHTML = `
       <div class="launch-head">
         <div class="launch-target-info">
-          <span class="track-badge ${tr.state}">${tr.state}</span>
-          <strong>TRK-${String(tr.id).padStart(2, '0')} · ${label}</strong>
-          <span style="font-size:11px;color:#94a3b8">ALT ${altKm}km · M${mach} · TTI ${tti}</span>
+          <span class="track-badge ${tr.state}">${tr.state === 'IDENTIFIED' ? 'ID' : tr.state}</span>
+          <strong>T-${String(tr.id).padStart(2, '0')} ${label}</strong>
+          <span class="launch-target-sub">${altKm}km · M${mach} · TTI ${tti}</span>
         </div>
-        <div style="display:flex;gap:5px">
-          <button class="btn-pill" id="lp-follow" style="min-height:24px;padding:2px 8px;font-size:10px">FOLLOW</button>
-          <button class="btn-pill" id="lp-close" style="min-height:24px;padding:2px 7px;font-size:10px">✕</button>
+        <div style="display:flex;gap:4px">
+          <button class="btn-pill primary" id="lp-inspect" style="min-height:26px;padding:2px 10px;font-size:10px">INSPECT</button>
+          <button class="btn-pill" id="lp-close" style="min-height:26px;padding:2px 8px;font-size:10px">✕</button>
         </div>
       </div>
 
-      <div class="launch-grid">
+      <div class="launch-strip">
         ${INTERCEPTOR_ORDER.map((id) => {
           const ispec = INTERCEPTORS[id];
           const p = cachedPredictions.find((x) => x.interceptorId === id);
           const status = p?.status ?? 'NO TRACK';
+          const shortStatus =
+            status === 'GOOD SHOT' ? 'GOOD' :
+            status === 'MARGINAL' ? 'MARG' :
+            status === 'OUT OF RANGE' ? 'RANGE' :
+            status === 'TOO LOW' ? 'LOW' :
+            status === 'TOO HIGH' ? 'HIGH' :
+            status === 'NO CHANNEL' ? 'CH FULL' :
+            status === 'RELOADING' ? 'RLD' :
+            status === 'EMPTY' ? 'EMPTY' : 'NO TRK';
           const cls = status === 'GOOD SHOT' ? 'GOOD' : status === 'MARGINAL' ? 'MARGINAL' : 'BAD';
           const sel = id === chosenSpecId;
-          const reload = p && p.reloadLeftS > 0.1 ? `${p.reloadLeftS.toFixed(0)}s` : `x${p?.stock ?? 0}`;
+          const stockOrReload = p && p.reloadLeftS > 0.1 ? `${p.reloadLeftS.toFixed(0)}s` : `×${p?.stock ?? 0}`;
           return `
             <button class="int-card ${sel ? 'selected' : ''} ${p && !p.canLaunch ? 'disabled' : ''}" data-spec="${id}">
               <div class="int-name">
                 <span style="display:flex;align-items:center;gap:4px">
                   <i class="int-dot" style="background:${ispec.color}"></i>${ispec.name}
                 </span>
-                <span style="color:#64748b;font-size:9px">${ispec.hotkey}</span>
               </div>
               <div class="int-meta">
-                <span>${reload}</span>
-                <span>CH ${p ? `${p.channelsFree}/${p.channelsTotal}` : '-'}</span>
+                <span>${stockOrReload}</span>
+                <span>${p && p.killChance > 0 ? Math.round(p.killChance * 100) + '%' : '--'}</span>
               </div>
-              <div class="int-status ${cls}">${status}</div>
+              <div class="int-status ${cls}">${shortStatus}</div>
             </button>
           `;
         }).join('')}
@@ -343,24 +392,27 @@ async function bootGame(): Promise<void> {
         <div class="pred-readout">
           ${
             activePred
-              ? `<span>RNG <b>${activePred.rangeKm.toFixed(0)} km</b></span>
-                 <span>TTI <b>${activePred.timeToInterceptS > 0 ? activePred.timeToInterceptS.toFixed(1) + 's' : '--'}</b></span>
-                 <span>Pk <b>${activePred.killChance > 0 ? Math.round(activePred.killChance * 100) + '%' : '--'}</b></span>
-                 <span class="hide-compact">Cost <b>${INTERCEPTORS[chosenSpecId].cost}</b></span>`
+              ? `<span>RNG <b>${activePred.rangeKm.toFixed(0)}k</b></span>
+                 <span>TTI <b>${activePred.timeToInterceptS > 0 ? activePred.timeToInterceptS.toFixed(0) + 's' : '--'}</b></span>
+                 <span class="hide-phone">Pk <b>${activePred.killChance > 0 ? Math.round(activePred.killChance * 100) + '%' : '--'}</b></span>`
               : ''
           }
         </div>
-        <div style="display:flex;align-items:center;gap:6px">
-          <button class="btn-pill ${salvoCount === 1 ? 'active' : ''}" data-salvo="1" style="min-height:34px">1× SGL</button>
-          <button class="btn-pill ${salvoCount === 2 ? 'active' : ''}" data-salvo="2" style="min-height:34px">2× SALVO</button>
+        <div style="display:flex;align-items:center;gap:5px">
+          <button class="btn-pill ${salvoCount === 1 ? 'active' : ''}" data-salvo="1" style="min-height:30px">1×</button>
+          <button class="btn-pill ${salvoCount === 2 ? 'active' : ''}" data-salvo="2" style="min-height:30px">2×</button>
           <button class="btn-launch" id="btn-fire" ${activePred && activePred.canLaunch ? '' : 'disabled'}>LAUNCH</button>
         </div>
       </div>
     `;
 
     launchPanel.querySelector('#lp-close')?.addEventListener('click', () => selectThreat(null));
-    launchPanel.querySelector('#lp-follow')?.addEventListener('click', () => {
-      renderer.camera.follow(t.id, 'threat', false);
+    launchPanel.querySelector('#lp-inspect')?.addEventListener('click', () => {
+      renderer.camera.follow(t.id, 'threat', false, t.lengthM);
+      if (isCompactViewport()) {
+        drawerOpen = false;
+        syncDrawer();
+      }
     });
     launchPanel.querySelectorAll('.int-card').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -391,22 +443,14 @@ async function bootGame(): Promise<void> {
     const spec = INTERCEPTORS[m.specId];
     missileBar.style.display = 'flex';
     missileBar.innerHTML = `
-      <div>
-        <strong style="color:${spec.color}">${spec.name}</strong>
-        <span style="margin-left:6px;font-size:10px;color:#94a3b8;text-transform:uppercase">${m.phase}</span>
-      </div>
-      <div style="font-size:11px;color:#cbd5e1">
-        ALT <b>${(m.y / 1000).toFixed(1)}km</b> ·
-        M<b>${m.mach.toFixed(1)}</b> ·
-        <b>${m.gLoad.toFixed(0)}G</b> ·
-        RNG <b>${(m.rangeToTargetM / 1000).toFixed(1)}km</b>
-      </div>
-      <button class="btn-pill ${renderer.camera.mode === 'FOLLOW' ? 'active' : ''}" id="mb-follow">FOLLOW</button>
-      <button class="btn-pill ${renderer.camera.mode === 'CINEMATIC' ? 'active' : ''}" id="mb-cine">CINE</button>
-      <button class="btn-pill danger" id="mb-sd">DESTRUCT</button>
+      <strong style="color:${spec.color}">${spec.name}</strong>
+      <span style="font-size:10px;color:var(--muted)">${(m.y / 1000).toFixed(1)}km · M${m.mach.toFixed(1)} · ${(m.rangeToTargetM / 1000).toFixed(1)}km</span>
+      <button class="btn-pill ${renderer.camera.mode === 'FOLLOW' || renderer.camera.mode === 'LAUNCH_DIRECTOR' ? 'active' : ''}" id="mb-follow" style="min-height:26px;padding:2px 8px">CAM</button>
+      <button class="btn-pill ${renderer.camera.mode === 'CINEMATIC' ? 'active' : ''}" id="mb-cine" style="min-height:26px;padding:2px 8px">CINE</button>
+      <button class="btn-pill danger" id="mb-sd" style="min-height:26px;padding:2px 8px">CUT</button>
     `;
-    missileBar.querySelector('#mb-follow')?.addEventListener('click', () => renderer.camera.follow(m.id, 'interceptor', false));
-    missileBar.querySelector('#mb-cine')?.addEventListener('click', () => renderer.camera.follow(m.id, 'interceptor', true));
+    missileBar.querySelector('#mb-follow')?.addEventListener('click', () => renderer.camera.follow(m.id, 'interceptor', false, spec.lengthM));
+    missileBar.querySelector('#mb-cine')?.addEventListener('click', () => renderer.camera.follow(m.id, 'interceptor', true, spec.lengthM));
     missileBar.querySelector('#mb-sd')?.addEventListener('click', () => {
       world.selfDestructInterceptor(m.id);
       selectInterceptor(null);
@@ -420,6 +464,10 @@ async function bootGame(): Promise<void> {
       .sort((a, b) => a.track.timeToImpactS - b.track.timeToImpactS);
 
     document.getElementById('track-count')!.textContent = String(visible.length);
+    const trigBadge = document.getElementById('trigger-count')!;
+    trigBadge.textContent = String(visible.length);
+    trigBadge.classList.toggle('zero', visible.length === 0);
+
     if (visible.length === 0) {
       listEl.innerHTML = `<div class="empty-tracks">Airspace clear.<br/>Scanning horizon...</div>`;
       return;
@@ -436,7 +484,7 @@ async function bootGame(): Promise<void> {
               <strong>T-${String(tr.id).padStart(2, '0')} ${name}</strong>
               <span class="track-badge ${tr.state}">${tr.state === 'IDENTIFIED' ? 'ID' : tr.state === 'TRACKED' ? 'TRK' : tr.state}</span>
             </div>
-            <div class="track-row" style="color:#94a3b8;font-size:10px">
+            <div class="track-row" style="color:var(--muted);font-size:10px">
               <span>${Math.round(tr.x / 1000)}km · ${(tr.y / 1000).toFixed(1)}km</span>
               <span>TTI ${Math.round(tr.timeToImpactS)}s</span>
             </div>
@@ -448,10 +496,10 @@ async function bootGame(): Promise<void> {
     listEl.querySelectorAll('.track-item').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = (btn as HTMLElement).dataset.tid!;
-        selectThreat(id);
-        const thr = world.threats.find((x) => x.id === id);
-        if (thr) {
-          renderer.camera.focusWorldPoint(thr.track.x, Math.max(8_000, thr.track.y), Math.max(renderer.camera.zoom, 0.0045));
+        selectThreat(id, true);
+        if (isCompactViewport()) {
+          drawerOpen = false;
+          syncDrawer();
         }
       });
     });
@@ -466,8 +514,9 @@ async function bootGame(): Promise<void> {
       if (t) {
         const topPct = Math.max(2, Math.min(98, (1 - t.track.y / WORLD.HEIGHT_M) * 100));
         const col = THREATS[t.type].color;
-        html += `<div class="ruler-marker" style="top:${topPct}%;background:${col};color:${col}">
-          <div class="ruler-marker-tag">T-${t.trackId} ${(t.track.y / 1000).toFixed(1)}km</div>
+        html += `<div class="alt-marker" style="top:${topPct}%;color:${col}">
+          <div class="alt-marker-tag">T-${t.trackId} ${(t.track.y / 1000).toFixed(1)}k</div>
+          <div class="alt-marker-dot"></div>
         </div>`;
       }
     }
@@ -477,8 +526,9 @@ async function bootGame(): Promise<void> {
       if (m) {
         const topPct = Math.max(2, Math.min(98, (1 - m.y / WORLD.HEIGHT_M) * 100));
         const col = INTERCEPTORS[m.specId].color;
-        html += `<div class="ruler-marker" style="top:${topPct}%;background:${col};color:${col}">
-          <div class="ruler-marker-tag">M${m.mach.toFixed(1)} · ${(m.y / 1000).toFixed(1)}km</div>
+        html += `<div class="alt-marker" style="top:${topPct}%;color:${col}">
+          <div class="alt-marker-tag">M${m.mach.toFixed(1)} ${(m.y / 1000).toFixed(1)}k</div>
+          <div class="alt-marker-dot"></div>
         </div>`;
       }
     }
@@ -486,17 +536,43 @@ async function bootGame(): Promise<void> {
     markers.innerHTML = html;
   }
 
+  function syncCamStatusPill(): void {
+    const cam = renderer.camera;
+    if (cam.mode === 'FREE' || inMenu) {
+      camStatusPill.style.display = 'none';
+      return;
+    }
+    camStatusPill.style.display = 'flex';
+    camStatusPill.classList.toggle('impact', cam.mode === 'IMPACT_HOLD');
+
+    if (cam.mode === 'LAUNCH_DIRECTOR' && cam.director) {
+      camStatusText.textContent =
+        cam.director.phase === 'launcher'
+          ? 'LAUNCH CAM'
+          : cam.director.phase === 'cinematic'
+            ? 'INTERCEPT CAM'
+            : 'RIDING MISSILE';
+    } else if (cam.mode === 'IMPACT_HOLD' && cam.impactHold) {
+      camStatusText.textContent = cam.impactHold.label;
+    } else if (cam.mode === 'CINEMATIC') {
+      camStatusText.textContent = 'CINEMATIC';
+    } else {
+      camStatusText.textContent = cam.followEntityKind === 'threat' ? 'INSPECTING TARGET' : 'FOLLOWING MISSILE';
+    }
+  }
+
   function openMenu(): void {
     inMenu = true;
     launchPanel.style.display = 'none';
     missileBar.style.display = 'none';
+    camStatusPill.style.display = 'none';
     menuModal.style.display = 'flex';
     menuModal.innerHTML = `
       <div class="modal-card">
         <div class="hero-head">
           <div>
             <h1>Over the Horizon Defence</h1>
-            <p>Real-time side-view integrated air &amp; missile defence command · Landscape mobile &amp; desktop</p>
+            <p>Tap a track to auto-zoom &amp; inspect · Launch to watch battery fire &amp; ride the interceptor</p>
           </div>
           <a href="?gallery" class="btn-pill">Asset Gallery</a>
         </div>
@@ -514,10 +590,10 @@ async function bootGame(): Promise<void> {
           }).join('')}
         </div>
         <div class="modal-foot">
-          <span style="font-size:11px;color:#94a3b8">
-            Controls: Drag to pan · Pinch/Wheel zoom · Tap track → Launch · Keys: Tab / 1–8 / Space / F / P
+          <span style="font-size:10.5px;color:var(--muted)">
+            Touch &amp; desktop ready · Keys: Tab / 1–8 / Space / F / P
           </span>
-          <button class="btn-pill primary" id="btn-quick-start">Start Mission 1</button>
+          <button class="btn-pill primary" id="btn-quick-start">Play Mission 1</button>
         </div>
       </div>
     `;
@@ -530,10 +606,10 @@ async function bootGame(): Promise<void> {
   function openSettings(): void {
     settingsModal.style.display = 'flex';
     settingsModal.innerHTML = `
-      <div class="modal-card" style="width:min(440px,100%)">
+      <div class="modal-card" style="width:min(420px,100%)">
         <div class="hero-head" style="margin-bottom:8px">
-          <div><h1 style="font-size:18px">Settings</h1></div>
-          <button class="btn-pill" id="st-close">✕</button>
+          <div><h1 style="font-size:17px">Settings</h1></div>
+          <button class="btn-pill icon-btn" id="st-close">✕</button>
         </div>
         <div style="display:flex;flex-direction:column;gap:10px">
           <label style="display:flex;justify-content:space-between;align-items:center">
@@ -543,6 +619,10 @@ async function bootGame(): Promise<void> {
               <option value="medium" ${settings.quality === 'medium' ? 'selected' : ''}>Medium (Balanced)</option>
               <option value="high" ${settings.quality === 'high' ? 'selected' : ''}>High (Ultra Particles)</option>
             </select>
+          </label>
+          <label style="display:flex;justify-content:space-between;align-items:center">
+            <span>Auto Launch-to-Kill Camera</span>
+            <input type="checkbox" id="st-director" ${autoDirectorOnLaunch ? 'checked' : ''} />
           </label>
           <label style="display:flex;justify-content:space-between;align-items:center">
             <span>Auto Slow-Mo on Intercept</span>
@@ -562,6 +642,9 @@ async function bootGame(): Promise<void> {
       settings.quality = (e.target as HTMLSelectElement).value as QualityLevel;
       renderer.setQuality(settings.quality);
       saveSettings(settings);
+    });
+    settingsModal.querySelector('#st-director')?.addEventListener('change', (e) => {
+      autoDirectorOnLaunch = (e.target as HTMLInputElement).checked;
     });
     settingsModal.querySelector('#st-slomo')?.addEventListener('change', (e) => {
       settings.autoSlomo = (e.target as HTMLInputElement).checked;
@@ -591,10 +674,10 @@ async function bootGame(): Promise<void> {
           <div class="grade-badge">${sc.grade}</div>
         </div>
         <div class="debrief-stats">
-          <div class="d-stat"><span>Total Score</span><strong>${sc.totalScore}</strong></div>
+          <div class="d-stat"><span>Score</span><strong>${sc.totalScore}</strong></div>
           <div class="d-stat"><span>Kills / Leaks</span><strong>${sc.kills + sc.damaged} / ${sc.leaks}</strong></div>
           <div class="d-stat"><span>Saved Assets</span><strong>${sc.savedAssetPoints}</strong></div>
-          <div class="d-stat"><span>Ordnance Cost</span><strong>-${sc.interceptorCost}</strong></div>
+          <div class="d-stat"><span>Ordnance</span><strong>-${sc.interceptorCost}</strong></div>
         </div>
         <div class="shot-log">
           <table>
@@ -602,7 +685,7 @@ async function bootGame(): Promise<void> {
             <tbody>
               ${
                 world.shots.length === 0
-                  ? '<tr><td colspan="5" style="text-align:center;color:#94a3b8">No shots fired</td></tr>'
+                  ? '<tr><td colspan="5" style="text-align:center;color:var(--muted)">No shots fired</td></tr>'
                   : world.shots
                       .map(
                         (s) => `<tr>
@@ -639,13 +722,12 @@ async function bootGame(): Promise<void> {
     debriefModal.querySelector('#db-next')?.addEventListener('click', () => startLevel(world.level.id + 1));
   }
 
-  // Wire HUD buttons
+  // Wire controls
   document.querySelectorAll('#speed-group .speed-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       const sp = Number((btn as HTMLElement).dataset.speed);
-      if (sp === 0) {
-        loop.paused = true;
-      } else {
+      if (sp === 0) loop.paused = true;
+      else {
         loop.paused = false;
         loop.speedMultiplier = sp;
       }
@@ -679,15 +761,19 @@ async function bootGame(): Promise<void> {
     const anyOn = world.sites.some((s) => s.hasRadar && s.radarOn && !s.destroyed);
     world.setAllRadars(!anyOn);
     const btn = e.currentTarget as HTMLElement;
-    btn.textContent = !anyOn ? 'RADAR ON' : 'RADAR OFF';
+    btn.textContent = !anyOn ? 'ON' : 'OFF';
     btn.classList.toggle('active', !anyOn);
-    btn.classList.toggle('warn', anyOn);
+    btn.classList.toggle('accent-amber', anyOn);
     showToast(!anyOn ? 'Radars emitting' : 'EMCON: All radars silent');
   });
 
   document.getElementById('btn-settings')!.addEventListener('click', openSettings);
   document.getElementById('btn-menu')!.addEventListener('click', openMenu);
-  document.getElementById('btn-open-drawer')!.addEventListener('click', () => {
+  document.getElementById('btn-exit-cam')!.addEventListener('click', () => {
+    renderer.camera.clearSequences();
+    syncCamStatusPill();
+  });
+  openDrawerBtn.addEventListener('click', () => {
     drawerOpen = true;
     syncDrawer();
   });
@@ -701,6 +787,9 @@ async function bootGame(): Promise<void> {
       const action = (btn as HTMLElement).dataset.cam;
       if (action === 'overview') renderer.camera.setOverview();
       else if (action === 'base') renderer.camera.focusBase();
+      else if (action === 'zoom-in') renderer.camera.stepZoomCenter(2.2);
+      else if (action === 'zoom-out') renderer.camera.stepZoomCenter(1 / 2.2);
+      else if (action === 'inspect') inspectSelected();
       else if (action === 'next-msl') {
         const live = world.interceptors.filter((i) => i.alive);
         if (live.length === 0) {
@@ -710,24 +799,12 @@ async function bootGame(): Promise<void> {
         const curIdx = live.findIndex((i) => i.id === selectedInterceptorId);
         const next = live[(curIdx + 1) % live.length];
         selectInterceptor(next.id);
-        renderer.camera.follow(next.id, 'interceptor', false);
-      } else if (action === 'follow') {
-        if (selectedInterceptorId) renderer.camera.follow(selectedInterceptorId, 'interceptor', false);
-        else if (selectedThreatId) renderer.camera.follow(selectedThreatId, 'threat', false);
-      } else if (action === 'cinematic') {
-        if (selectedInterceptorId) renderer.camera.follow(selectedInterceptorId, 'interceptor', true);
-        else {
-          const first = world.interceptors.find((i) => i.alive);
-          if (first) {
-            selectInterceptor(first.id);
-            renderer.camera.follow(first.id, 'interceptor', true);
-          }
-        }
+        renderer.camera.follow(next.id, 'interceptor', false, INTERCEPTORS[next.specId].lengthM);
       }
     });
   });
 
-  // Pointer & multi-touch camera controls (pan, pinch zoom, tap selection)
+  // Pointer & pinch gestures — brisk zoom factor so you never scroll forever!
   const canvas = renderer.app.canvas;
   const pointers = new Map<number, { x: number; y: number }>();
   let lastPinchDist = 0;
@@ -758,7 +835,7 @@ async function bootGame(): Promise<void> {
     if (pointers.size === 1) {
       const dx = e.clientX - prev.x;
       const dy = e.clientY - prev.y;
-      if (Math.hypot(dx, dy) > 0.5) {
+      if (Math.hypot(dx, dy) > 1.5) {
         renderer.camera.panByScreen(dx, dy, dtS);
       }
       prev.x = e.clientX;
@@ -771,7 +848,9 @@ async function bootGame(): Promise<void> {
       if (lastPinchDist > 10 && dist > 10) {
         const midX = (pts[0].x + pts[1].x) * 0.5;
         const midY = (pts[0].y + pts[1].y) * 0.5;
-        renderer.camera.zoomAtScreen(midX, midY, dist / lastPinchDist);
+        // Slightly amplified pinch responsiveness for quick zoom from 600km to close-up
+        const ratio = dist / lastPinchDist;
+        renderer.camera.zoomAtScreen(midX, midY, Math.pow(ratio, 1.35));
       }
       lastPinchDist = dist;
     }
@@ -781,9 +860,9 @@ async function bootGame(): Promise<void> {
     if (downPos && pointers.size === 1) {
       const moved = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
       const elapsed = performance.now() - downPos.time;
-      if (moved < 10 && elapsed < 360 && !inMenu) {
+      if (moved < 12 && elapsed < 360 && !inMenu) {
         const picked = renderer.pickEntityAtScreen(e.clientX, e.clientY, world);
-        if (picked?.kind === 'threat') selectThreat(picked.id);
+        if (picked?.kind === 'threat') selectThreat(picked.id, false);
         else if (picked?.kind === 'interceptor') selectInterceptor(picked.id);
         else {
           selectThreat(null);
@@ -804,13 +883,14 @@ async function bootGame(): Promise<void> {
     'wheel',
     (e) => {
       e.preventDefault();
-      const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+      // Snappy 1.55x wheel zoom so theatre -> close-up sprite takes just a few clicks!
+      const factor = e.deltaY < 0 ? 1.55 : 1 / 1.55;
       renderer.camera.zoomAtScreen(e.clientX, e.clientY, factor);
     },
     { passive: false }
   );
 
-  // Desktop keyboard shortcuts (Section 10)
+  // Desktop keyboard shortcuts
   window.addEventListener('keydown', (e) => {
     if (inMenu) return;
     if (e.key === 'Tab') {
@@ -819,7 +899,7 @@ async function bootGame(): Promise<void> {
       if (list.length === 0) return;
       const idx = list.findIndex((t) => t.id === selectedThreatId);
       const next = list[(idx + 1) % list.length];
-      selectThreat(next.id);
+      selectThreat(next.id, false);
     } else if (e.key >= '1' && e.key <= '8') {
       const id = INTERCEPTOR_ORDER[Number(e.key) - 1];
       if (id) {
@@ -830,21 +910,21 @@ async function bootGame(): Promise<void> {
       e.preventDefault();
       fireSelected();
     } else if (e.key.toLowerCase() === 'f') {
-      if (selectedInterceptorId) renderer.camera.follow(selectedInterceptorId, 'interceptor', false);
-      else if (selectedThreatId) renderer.camera.follow(selectedThreatId, 'threat', false);
+      inspectSelected();
     } else if (e.key.toLowerCase() === 'p') {
       loop.paused = !loop.paused;
       syncSpeedButtons();
     }
   });
 
-  window.addEventListener('resize', () => renderer.resize());
+  window.addEventListener('resize', () => {
+    renderer.resize();
+    syncDrawer();
+  });
 
-  // Main render loop
   let lastFrame = performance.now();
   let uiAccum = 0;
 
-  // Show menu immediately over the live atmospheric world!
   openMenu();
 
   function frame(now: number): void {
@@ -852,9 +932,13 @@ async function bootGame(): Promise<void> {
     const dtS = Math.min(0.05, Math.max(0.001, (now - lastFrame) / 1000));
     lastFrame = now;
 
-    // Optional auto slow-mo for the final 2 seconds of a followed intercept!
+    // Dramatic auto slow-motion during the final 2 seconds of a followed / directed intercept!
     let autoSlomo = false;
-    if (settings.autoSlomo && renderer.camera.mode !== 'FREE' && renderer.camera.followEntityKind === 'interceptor') {
+    if (
+      settings.autoSlomo &&
+      (renderer.camera.mode === 'FOLLOW' || renderer.camera.mode === 'CINEMATIC' || renderer.camera.mode === 'LAUNCH_DIRECTOR') &&
+      renderer.camera.followEntityKind === 'interceptor'
+    ) {
       const m = world.interceptors.find((i) => i.id === renderer.camera.followEntityId && i.alive);
       if (m && m.timeToInterceptS > 0 && m.timeToInterceptS < AUTO_SLOMO_WINDOW_S && m.rangeToTargetM < 12_000) {
         autoSlomo = true;
@@ -868,9 +952,9 @@ async function bootGame(): Promise<void> {
       renderer.consumeSimEvents(world, (ev: SimEvent) => {
         audio.handleEvent(ev, renderer.camera.x, renderer.camera.y);
         if (ev.type === 'trackNew') {
-          showToast(`NEW CONTACT · TRK-${String(ev.trackId).padStart(2, '0')}`);
+          showToast(`CONTACT · TRK-${String(ev.trackId).padStart(2, '0')}`);
         } else if (ev.type === 'siteHit') {
-          showToast(ev.destroyed ? `SITE DESTROYED!` : `SITE HIT! -${ev.damage} HP`);
+          showToast(ev.destroyed ? 'SITE DESTROYED' : `SITE HIT -${ev.damage}`);
         } else if (ev.type === 'levelEnd') {
           openDebrief();
         }
@@ -899,7 +983,6 @@ async function bootGame(): Promise<void> {
       if (toastTimer <= 0) toastEl.style.opacity = '0';
     }
 
-    // Throttle DOM HUD updates to ~6–8 Hz for ultra-smooth mobile frame pacing
     uiAccum += dtS;
     if (uiAccum >= 0.14) {
       uiAccum = 0;
@@ -914,6 +997,7 @@ async function bootGame(): Promise<void> {
       radarScope.render(world, 0.14, selectedThreatId);
       renderTrackList();
       renderAltitudeRuler();
+      syncCamStatusPill();
 
       if (selectedThreatId && !inMenu) {
         refreshPredictions(false);
@@ -923,14 +1007,7 @@ async function bootGame(): Promise<void> {
         renderMissileBar();
       }
 
-      document.querySelectorAll('#cam-bar [data-cam]').forEach((btn) => {
-        const mode = (btn as HTMLElement).dataset.cam;
-        btn.classList.toggle(
-          'active',
-          (mode === 'follow' && renderer.camera.mode === 'FOLLOW') ||
-            (mode === 'cinematic' && renderer.camera.mode === 'CINEMATIC')
-        );
-      });
+      document.getElementById('btn-cam-inspect')?.classList.toggle('active', renderer.camera.mode !== 'FREE');
     }
   }
 

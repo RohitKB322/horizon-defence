@@ -1,18 +1,60 @@
 import { CAMERA_CFG, WORLD } from '../data/constants';
 
-export type CameraMode = 'FREE' | 'FOLLOW' | 'CINEMATIC';
+export type CameraMode = 'FREE' | 'FOLLOW' | 'CINEMATIC' | 'LAUNCH_DIRECTOR' | 'IMPACT_HOLD';
 
 export interface CameraTarget {
   x: number;
   y: number;
   vx: number;
   vy: number;
+  desiredZoom?: number;
   secondaryX?: number;
   secondaryY?: number;
 }
 
+export interface DirectorState {
+  interceptorId: string;
+  targetId: string;
+  launcherX: number;
+  launcherY: number;
+  elapsedS: number;
+  phase: 'launcher' | 'ride' | 'cinematic';
+}
+
+export interface ImpactHoldState {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  elapsedS: number;
+  durationS: number;
+  zoom: number;
+  label: string;
+}
+
+/**
+ * Computes a comfortable world zoom so an object of `lengthM` (with smart visual scale)
+ * fills roughly `targetPx` on screen, keeping sprites crisp and readable without awkward tiny dots!
+ */
+export function visualSpriteScaleMeters(lengthM: number, zoom: number): number {
+  // Real length at extreme zoom, smoothly boosted when zoomed out so S-400, F-16, 48N6, etc.
+  // are unmistakably visible and dramatic across combat zoom levels!
+  const realPx = lengthM * zoom;
+  if (realPx >= 180) return lengthM;
+  if (zoom < 0.004) return lengthM; // full overview uses crisp tactical icons
+  // Boost gently so even at zoom=0.05..0.5 px/m you see crisp recognizable silhouettes
+  const boostFactor = Math.max(1, Math.min(7.5, 42 / Math.max(5.5, realPx)));
+  return Math.min(lengthM * boostFactor, lengthM * 7.5);
+}
+
+export function idealZoomForLength(lengthM: number, targetPx: number = CAMERA_CFG.INSPECT_SPRITE_PX): number {
+  // Solve for zoom where boosted sprite appears around targetPx
+  const base = targetPx / Math.max(5, lengthM * 5.2);
+  return Math.max(0.05, Math.min(CAMERA_CFG.MAX_ZOOM * 0.75, base));
+}
+
 export class Camera {
-  public x = WORLD.WIDTH_M * 0.42;
+  public x = WORLD.WIDTH_M * 0.44;
   public y = 32_000;
   public zoom = 0.0025; // px per metre
   public viewportW = 1280;
@@ -21,10 +63,13 @@ export class Camera {
   public mode: CameraMode = 'FREE';
   public followEntityId: string | null = null;
   public followEntityKind: 'interceptor' | 'threat' | null = null;
+  public director: DirectorState | null = null;
+  public impactHold: ImpactHoldState | null = null;
+  public manualZoomOverride = false;
 
-  private vxPan = 0; // world m/s inertia
+  private vxPan = 0;
   private vyPan = 0;
-  private smoothVelX = 0; // critically damped spring velocity
+  private smoothVelX = 0;
   private smoothVelY = 0;
   private smoothVelZoom = 0;
 
@@ -41,10 +86,9 @@ export class Camera {
   }
 
   public getMinZoom(): number {
-    // Allow seeing the full 600 km x 150 km theatre comfortably on any landscape viewport
-    const fitW = this.viewportW / (WORLD.WIDTH_M * 1.04);
-    const fitH = this.viewportH / (WORLD.HEIGHT_M * 1.08);
-    return Math.max(CAMERA_CFG.MIN_ZOOM * 0.6, Math.min(fitW, fitH));
+    const fitW = this.viewportW / (WORLD.WIDTH_M * 1.03);
+    const fitH = this.viewportH / (WORLD.HEIGHT_M * 1.06);
+    return Math.max(CAMERA_CFG.MIN_ZOOM * 0.65, Math.min(fitW, fitH));
   }
 
   public worldToScreen(wx: number, wy: number): { sx: number; sy: number } {
@@ -73,35 +117,30 @@ export class Camera {
   }
 
   public setOverview(): void {
-    this.mode = 'FREE';
-    this.followEntityId = null;
-    this.followEntityKind = null;
+    this.clearSequences();
     this.vxPan = 0;
     this.vyPan = 0;
     const fitW = (this.viewportW * 0.96) / WORLD.WIDTH_M;
     const fitH = (this.viewportH * 0.88) / WORLD.HEIGHT_M;
     this.zoom = Math.max(this.getMinZoom(), Math.min(fitW, fitH));
     this.x = WORLD.WIDTH_M * 0.5;
-    this.y = WORLD.HEIGHT_M * 0.44;
+    this.y = WORLD.HEIGHT_M * 0.42;
     this.clampBounds();
   }
 
   public focusBase(): void {
-    this.mode = 'FREE';
-    this.followEntityId = null;
-    this.followEntityKind = null;
+    this.clearSequences();
     this.vxPan = 0;
     this.vyPan = 0;
-    this.zoom = Math.max(this.getMinZoom(), Math.min(0.012, this.viewportW / 185_000));
-    this.x = 112_000;
-    this.y = Math.min(34_000, this.viewportH / (2.4 * this.zoom));
+    // Frame the S-400 & Akash batteries close enough to actually appreciate the launchers!
+    this.zoom = Math.max(this.getMinZoom(), Math.min(0.025, this.viewportW / 120_000));
+    this.x = 128_000;
+    this.y = Math.min(26_000, this.viewportH / (2.5 * this.zoom));
     this.clampBounds();
   }
 
   public focusWorldPoint(wx: number, wy: number, targetZoom?: number): void {
-    this.mode = 'FREE';
-    this.followEntityId = null;
-    this.followEntityKind = null;
+    this.clearSequences();
     this.vxPan = 0;
     this.vyPan = 0;
     if (targetZoom !== undefined) {
@@ -112,10 +151,54 @@ export class Camera {
     this.clampBounds();
   }
 
-  public follow(id: string, kind: 'interceptor' | 'threat', cinematic = false): void {
+  /**
+   * Immediately follows an object AND smoothly auto-zooms to crisp close-up hero framing
+   * so you can see the actual F-16 / Mi-25 / cruise / ballistic / interceptor sprites!
+   */
+  public follow(id: string, kind: 'interceptor' | 'threat', cinematic = false, targetLengthM = 12): void {
+    this.director = null;
+    this.impactHold = null;
     this.followEntityId = id;
     this.followEntityKind = kind;
     this.mode = cinematic ? 'CINEMATIC' : 'FOLLOW';
+    this.manualZoomOverride = false;
+    this.vxPan = 0;
+    this.vyPan = 0;
+    this.smoothVelX = 0;
+    this.smoothVelY = 0;
+    this.smoothVelZoom = 0;
+    // Nudge zoom upward immediately if currently way out in theatre overview
+    if (this.zoom < 0.08 && !cinematic) {
+      this.zoom = Math.max(this.zoom, Math.min(0.18, idealZoomForLength(targetLengthM) * 0.25));
+    }
+  }
+
+  /**
+   * Automated cinema Launch-to-Kill sequence requested by the player:
+   * 1) Frames the firing launcher close up during ignition/cold-launch (2.1s)
+   * 2) Rides the interceptor smoothly with close-up exhaust plume
+   * 3) Auto-frames interceptor + target together on terminal approach
+   * 4) Holds on explosion & falling broken debris after impact (4.0s)!
+   */
+  public startLaunchDirector(
+    interceptorId: string,
+    targetId: string,
+    launcherX: number,
+    launcherY: number
+  ): void {
+    this.impactHold = null;
+    this.followEntityId = interceptorId;
+    this.followEntityKind = 'interceptor';
+    this.mode = 'LAUNCH_DIRECTOR';
+    this.manualZoomOverride = false;
+    this.director = {
+      interceptorId,
+      targetId,
+      launcherX,
+      launcherY,
+      elapsedS: 0,
+      phase: 'launcher',
+    };
     this.vxPan = 0;
     this.vyPan = 0;
     this.smoothVelX = 0;
@@ -123,17 +206,46 @@ export class Camera {
     this.smoothVelZoom = 0;
   }
 
+  /**
+   * Holds camera smoothly on an explosion / tumbling breakup scene so hits never abruptly snap away.
+   */
+  public holdImpact(x: number, y: number, vx: number, vy: number, label = 'IMPACT'): void {
+    const keepZoom = Math.max(0.08, Math.min(1.6, this.zoom));
+    this.director = null;
+    this.followEntityId = null;
+    this.followEntityKind = null;
+    this.mode = 'IMPACT_HOLD';
+    this.impactHold = {
+      x,
+      y,
+      vx: vx * 0.14,
+      vy: vy * 0.14 - 22,
+      elapsedS: 0,
+      durationS: CAMERA_CFG.POST_HIT_HOLD_S,
+      zoom: keepZoom,
+      label,
+    };
+    this.smoothVelX = 0;
+    this.smoothVelY = 0;
+    this.smoothVelZoom = 0;
+  }
+
+  public clearSequences(): void {
+    this.mode = 'FREE';
+    this.followEntityId = null;
+    this.followEntityKind = null;
+    this.director = null;
+    this.impactHold = null;
+    this.manualZoomOverride = false;
+  }
+
   public cancelFollow(): void {
-    if (this.mode !== 'FREE') {
-      this.mode = 'FREE';
-      this.followEntityId = null;
-      this.followEntityKind = null;
-    }
+    this.clearSequences();
   }
 
   /** Manual drag in screen pixels. Immediately switches back to FREE mode. */
   public panByScreen(dsx: number, dsy: number, dtS = 0.016): void {
-    this.cancelFollow();
+    this.clearSequences();
     const dwx = -dsx / this.zoom;
     const dwy = dsy / this.zoom;
     this.x += dwx;
@@ -144,64 +256,114 @@ export class Camera {
     this.clampBounds();
   }
 
-  /** Pointer-anchored zoom (wheel or pinch). */
+  /** Pointer-anchored zoom (wheel or pinch). Allows manual zoom while staying in FOLLOW mode! */
   public zoomAtScreen(sx: number, sy: number, factor: number): void {
     const before = this.screenToWorld(sx, sy);
     const nextZoom = Math.max(this.getMinZoom(), Math.min(CAMERA_CFG.MAX_ZOOM, this.zoom * factor));
     this.zoom = nextZoom;
-    const after = this.screenToWorld(sx, sy);
-    this.x += before.wx - after.wx;
-    this.y += before.wy - after.wy;
+    if (this.mode === 'FOLLOW' || this.mode === 'CINEMATIC' || this.mode === 'LAUNCH_DIRECTOR') {
+      this.manualZoomOverride = true;
+    } else {
+      const after = this.screenToWorld(sx, sy);
+      this.x += before.wx - after.wx;
+      this.y += before.wy - after.wy;
+    }
     this.clampBounds();
+  }
+
+  public stepZoomCenter(factor: number): void {
+    this.zoomAtScreen(this.viewportW * 0.5, this.viewportH * 0.5, factor);
   }
 
   public addShake(intensity: number): void {
     this.shakeMag = Math.min(18, Math.max(this.shakeMag, intensity * 9));
   }
 
+  private springToward(destX: number, destY: number, destZoom: number, dt: number, smoothTime: number = CAMERA_CFG.FOLLOW_SMOOTH_TIME): void {
+    const omega = 2 / smoothTime;
+    const exp = Math.exp(-omega * dt);
+
+    const dx = this.x - destX;
+    const tempX = (this.smoothVelX + omega * dx) * dt;
+    this.smoothVelX = (this.smoothVelX - omega * tempX) * exp;
+    this.x = destX + (dx + tempX) * exp;
+
+    const dy = this.y - destY;
+    const tempY = (this.smoothVelY + omega * dy) * dt;
+    this.smoothVelY = (this.smoothVelY - omega * tempY) * exp;
+    this.y = destY + (dy + tempY) * exp;
+
+    if (!this.manualZoomOverride) {
+      // Smoothly interpolate zoom in log space so zooming from 0.002 -> 1.2 feels buttery & fast!
+      const logCur = Math.log(Math.max(1e-5, this.zoom));
+      const logDest = Math.log(Math.max(this.getMinZoom(), Math.min(CAMERA_CFG.MAX_ZOOM, destZoom)));
+      const dLog = logCur - logDest;
+      const tempZ = (this.smoothVelZoom + omega * dLog) * dt;
+      this.smoothVelZoom = (this.smoothVelZoom - omega * tempZ) * exp;
+      this.zoom = Math.max(this.getMinZoom(), Math.min(CAMERA_CFG.MAX_ZOOM, Math.exp(logDest + (dLog + tempZ) * exp)));
+    }
+  }
+
   public update(dtS: number, followTarget: CameraTarget | null): void {
     const dt = Math.min(0.05, Math.max(0.001, dtS));
 
-    if ((this.mode === 'FOLLOW' || this.mode === 'CINEMATIC') && followTarget) {
+    if (this.mode === 'IMPACT_HOLD' && this.impactHold) {
+      const ih = this.impactHold;
+      ih.elapsedS += dt;
+      ih.x += ih.vx * dt;
+      ih.y = Math.max(80, ih.y + ih.vy * dt);
+      ih.vy -= 14 * dt; // follow falling debris drift gently!
+      this.springToward(ih.x, ih.y, ih.zoom, dt, 0.35);
+      if (ih.elapsedS >= ih.durationS) {
+        this.clearSequences();
+      }
+    } else if (this.mode === 'LAUNCH_DIRECTOR' && this.director && followTarget) {
+      const dir = this.director;
+      dir.elapsedS += dt;
+      const hasSecondary = followTarget.secondaryX !== undefined && followTarget.secondaryY !== undefined;
+      const distToTarget = hasSecondary
+        ? Math.hypot(followTarget.x - followTarget.secondaryX!, followTarget.y - followTarget.secondaryY!)
+        : Infinity;
+
+      if (dir.elapsedS < CAMERA_CFG.LAUNCH_SHOWCASE_S) {
+        dir.phase = 'launcher';
+        // Close-up framing of the S-400 / Akash launcher + rising missile!
+        const midX = (dir.launcherX + followTarget.x) * 0.5;
+        const midY = Math.max(dir.launcherY + 120, (dir.launcherY + followTarget.y) * 0.5);
+        this.springToward(midX, midY, 0.72, dt, 0.24);
+      } else if (distToTarget < 16_000 && hasSecondary) {
+        dir.phase = 'cinematic';
+        const sx = followTarget.secondaryX!;
+        const sy = followTarget.secondaryY!;
+        const destX = (followTarget.x + sx) * 0.5;
+        const destY = (followTarget.y + sy) * 0.5;
+        const spanX = Math.max(1_100, Math.abs(followTarget.x - sx) * CAMERA_CFG.CINEMATIC_PADDING);
+        const spanY = Math.max(700, Math.abs(followTarget.y - sy) * CAMERA_CFG.CINEMATIC_PADDING);
+        const destZoom = Math.min(1.6, Math.max(0.05, Math.min(this.viewportW / spanX, this.viewportH / spanY)));
+        this.springToward(destX, destY, destZoom, dt, 0.22);
+      } else {
+        dir.phase = 'ride';
+        const destX = followTarget.x + followTarget.vx * 0.22;
+        const destY = followTarget.y + followTarget.vy * 0.22;
+        this.springToward(destX, destY, followTarget.desiredZoom ?? 0.95, dt, 0.16);
+      }
+    } else if ((this.mode === 'FOLLOW' || this.mode === 'CINEMATIC') && followTarget) {
       let destX = followTarget.x + followTarget.vx * CAMERA_CFG.FOLLOW_LOOKAHEAD_S;
       let destY = followTarget.y + followTarget.vy * CAMERA_CFG.FOLLOW_LOOKAHEAD_S;
-      let destZoom = Math.max(this.zoom, CAMERA_CFG.FOLLOW_MIN_ZOOM);
+      let destZoom = followTarget.desiredZoom ?? CAMERA_CFG.FOLLOW_DEFAULT_ZOOM;
 
       if (this.mode === 'CINEMATIC' && followTarget.secondaryX !== undefined && followTarget.secondaryY !== undefined) {
         const sx = followTarget.secondaryX;
         const sy = followTarget.secondaryY;
         destX = (followTarget.x + sx) * 0.5;
         destY = (followTarget.y + sy) * 0.5;
-        const spanX = Math.max(2_200, Math.abs(followTarget.x - sx) * CAMERA_CFG.CINEMATIC_PADDING);
-        const spanY = Math.max(1_400, Math.abs(followTarget.y - sy) * CAMERA_CFG.CINEMATIC_PADDING);
-        destZoom = Math.min(
-          CAMERA_CFG.MAX_ZOOM * 0.45,
-          Math.max(this.getMinZoom(), Math.min(this.viewportW / spanX, this.viewportH / spanY))
-        );
-      } else {
-        destZoom = Math.max(CAMERA_CFG.FOLLOW_DEFAULT_ZOOM * 0.35, Math.min(0.28, this.zoom));
+        const spanX = Math.max(1_200, Math.abs(followTarget.x - sx) * CAMERA_CFG.CINEMATIC_PADDING);
+        const spanY = Math.max(800, Math.abs(followTarget.y - sy) * CAMERA_CFG.CINEMATIC_PADDING);
+        destZoom = Math.min(1.8, Math.max(this.getMinZoom(), Math.min(this.viewportW / spanX, this.viewportH / spanY)));
       }
 
-      // Critically damped spring smoothing for zero jitter
-      const omega = 2 / CAMERA_CFG.FOLLOW_SMOOTH_TIME;
-      const exp = Math.exp(-omega * dt);
-
-      const dx = this.x - destX;
-      const tempX = (this.smoothVelX + omega * dx) * dt;
-      this.smoothVelX = (this.smoothVelX - omega * tempX) * exp;
-      this.x = destX + (dx + tempX) * exp;
-
-      const dy = this.y - destY;
-      const tempY = (this.smoothVelY + omega * dy) * dt;
-      this.smoothVelY = (this.smoothVelY - omega * tempY) * exp;
-      this.y = destY + (dy + tempY) * exp;
-
-      const dz = this.zoom - destZoom;
-      const tempZ = (this.smoothVelZoom + omega * dz) * dt;
-      this.smoothVelZoom = (this.smoothVelZoom - omega * tempZ) * exp;
-      this.zoom = Math.max(this.getMinZoom(), Math.min(CAMERA_CFG.MAX_ZOOM, destZoom + (dz + tempZ) * exp));
+      this.springToward(destX, destY, destZoom, dt);
     } else if (this.mode === 'FREE') {
-      // Smooth swipe inertia
       const damping = Math.exp(-CAMERA_CFG.INERTIA_DAMPING * dt);
       this.x += this.vxPan * dt;
       this.y += this.vyPan * dt;
@@ -213,7 +375,6 @@ export class Camera {
       }
     }
 
-    // Mild damped screen shake
     if (this.shakeMag > 0.15) {
       this.shakeTime += dt * 42;
       this.shakeOffsetX = Math.sin(this.shakeTime * 1.37) * this.shakeMag;
