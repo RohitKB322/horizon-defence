@@ -1,0 +1,312 @@
+{
+  "jets": [
+    {
+      "id": "jets/f16",
+      "name": "f16",
+      "category": "jets",
+      "parts": [
+        {
+          "order": 10,
+          "name": "body",
+          "file": "assets/jets/f16/10_body.png"
+        }
+      ],
+      "config": {
+        "length_m": 15,
+        "parts": {
+          "nose": [
+            500,
+            788,
+            606,
+            962
+          ],
+          "cockpit": [
+            434,
+            592,
+            506,
+            788
+          ],
+          "wing": [
+            555,
+            275,
+            642,
+            560
+          ],
+          "tail": [
+            240,
+            68,
+            484,
+            280
+          ],
+          "engine nozzle": [
+            525,
+            95,
+            608,
+            185
+          ]
+        }
+      }
+    }
+  ],
+  "bombers": [],
+  "helicopters": [
+    {
+      "id": "helicopters/mi25_copter",
+      "name": "mi25_copter",
+      "category": "helicopters",
+      "parts": [
+        {
+          "order": 10,
+          "name": "body",
+          "file": "assets/helicopters/mi25_copter/10_body.png"
+        }
+      ],
+      "config": {
+        "parts": {
+          "nose": [
+            562,
+            804,
+            767,
+            960
+          ],
+          "cockpit": [
+            505,
+            733,
+            661,
+            897
+          ],
+          "tail": [
+            331,
+            19,
+            635,
+            195
+          ],
+          "main rotor hub": [
+            295,
+            530,
+            425,
+            650
+          ],
+          "tail rotor hub": [
+            340,
+            65,
+            420,
+            125
+          ]
+        },
+        "length_m": 17.5,
+        "baked_rotors": true
+      }
+    }
+  ],
+  "drones": [],
+  "missiles": [
+    {
+      "id": "missiles/ballistic",
+      "name": "ballistic",
+      "category": "missiles",
+      "parts": [
+        {
+          "order": 10,
+          "name": "body",
+          "file": "assets/missiles/ballistic/10_body.png"
+        }
+      ],
+      "config": {
+        "parts": {
+          "nose": [
+            436,
+            774,
+            563,
+            931
+          ],
+          "body": [
+            423,
+            208,
+            579,
+            789
+          ],
+          "fins": [
+            394,
+            124,
+            608,
+            212
+          ],
+          "engine nozzle": [
+            450,
+            93,
+            549,
+            125
+          ]
+        },
+        "length_m": 10.5,
+        "subtype": "ballistic"
+      }
+    },
+    {
+      "id": "missiles/cruise",
+      "name": "cruise",
+      "category": "missiles",
+      "parts": [
+        {
+          "order": 10,
+          "name": "body",
+          "file": "assets/missiles/cruise/10_body.png"
+        }
+      ],
+      "config": {
+        "parts": {
+          "nose": [
+            423,
+            789,
+            579,
+            931
+          ],
+          "body": [
+            423,
+            179,
+            579,
+            826
+          ],
+          "wing": [
+            443,
+            327,
+            545,
+            573
+          ],
+          "tail": [
+            370,
+            78,
+            630,
+            190
+          ]
+        },
+        "length_m": 6.4,
+        "subtype": "cruise"
+      }
+    }
+  ],
+  "interceptors": [
+    {
+      "id": "interceptors/48n6",
+      "name": "48n6",
+      "category": "interceptors",
+      "parts": [
+        {
+          "order": 10,
+          "name": "body",
+          "file": "assets/interceptors/48n6/10_body.png"
+        }
+      ],
+      "config": {
+        "length_m": 7.5,
+        "parts": {
+          "nose": [
+            420,
+            770,
+            580,
+            940
+          ],
+          "body": [
+            420,
+            165,
+            580,
+            775
+          ],
+          "fins": [
+            380,
+            65,
+            620,
+            175
+          ],
+          "engine nozzle": [
+            440,
+            58,
+            560,
+            82
+          ]
+        }
+      }
+    },
+    {
+      "id": "interceptors/9m96e2",
+      "name": "9m96e2",
+      "category": "interceptors",
+      "parts": [
+        {
+          "order": 10,
+          "name": "body",
+          "file": "assets/interceptors/9m96e2/10_body.png"
+        }
+      ],
+      "config": {
+        "length_m": 5.65,
+        "parts": {
+          "nose": [
+            435,
+            810,
+            565,
+            965
+          ],
+          "canards": [
+            400,
+            745,
+            595,
+            820
+          ],
+          "body": [
+            440,
+            160,
+            560,
+            750
+          ],
+          "fins": [
+            380,
+            55,
+            620,
+            170
+          ],
+          "engine nozzle": [
+            450,
+            38,
+            550,
+            72
+          ]
+        }
+      }
+    }
+  ],
+  "launchers": [
+    {
+      "id": "launchers/akash",
+      "name": "akash",
+      "category": "launchers",
+      "parts": [
+        {
+          "order": 10,
+          "name": "body",
+          "file": "assets/launchers/akash/10_body.png"
+        }
+      ],
+      "config": {
+        "length_m": 7.2
+      }
+    },
+    {
+      "id": "launchers/s400",
+      "name": "s400",
+      "category": "launchers",
+      "parts": [
+        {
+          "order": 10,
+          "name": "body",
+          "file": "assets/launchers/s400/10_body.png"
+        }
+      ],
+      "config": {
+        "length_m": 13
+      }
+    }
+  ],
+  "radars": []
+}
